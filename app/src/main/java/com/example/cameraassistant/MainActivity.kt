@@ -4,11 +4,27 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.location.Geocoder
+import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -192,125 +208,246 @@ fun AppBottomNavigation(navController: NavHostController) {
 // --- 3. LÉPÉS: A FŐ KÉPERNYŐK FELVÁZOLÁSA MODERN DESIGNNAL ---
 
 @Composable
-fun WeatherScreen() {
-    // Ez a PagerState felelős a lapozásért és a pöttyök állapotáért (3 oldalunk van)
+fun WeatherScreen(viewModel: WeatherViewModel = viewModel()) {
     val pagerState = rememberPagerState(pageCount = { 3 })
+    val context = LocalContext.current
+
+    // Ez a változó tárolja a kiírandó városnevet
+    var locationName by remember { mutableStateOf("Helyzet keresése...") }
+
+    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val isGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+
+        if (isGranted) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+                    if (location != null) {
+                        // 1. Elküldjük az időjárást lekérni
+                        viewModel.getLiveWeather(location.latitude, location.longitude)
+
+                        // 2. Fordított Geokódolás: Koordinátából városnév
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                val geocoder = Geocoder(context, Locale.getDefault())
+                                // Lekérünk 1 darab címet a koordináták alapján
+                                val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
+
+                                if (!addresses.isNullOrEmpty()) {
+                                    val address = addresses[0]
+                                    // Ha van városnév (locality), azt írja ki. Ha mezőn vagy, a járást/megyét (subAdminArea).
+                                    val resolvedName = address.locality ?: address.subAdminArea ?: address.adminArea ?: "Ismeretlen régió"
+
+                                    withContext(Dispatchers.Main) {
+                                        locationName = resolvedName
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    locationName = "Ismeretlen hely"
+                                }
+                            }
+                        }
+                    } else {
+                        viewModel.getLiveWeather(47.53, 21.62)
+                        locationName = "Debrecen (Alapértelmezett)"
+                    }
+                }
+            }
+        } else {
+            viewModel.getLiveWeather(47.53, 21.62)
+            locationName = "Debrecen (Alapértelmezett)"
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        permissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        )
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = 24.dp)
     ) {
-        // Fejléc, ami fix marad lapozáskor is
+        // Fejléc, ami most már a dinamikus helynevet mutatja!
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Debrecen", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(locationName, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text("Jelenlegi helyzeted", fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // A lapozható tartalom
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.weight(1f) // Kitölti a maradék helyet a pöttyök felett
+            modifier = Modifier.weight(1f)
         ) { page ->
-            // Az alapján, hogy melyik oldalon vagyunk, más tartalmat töltünk be
             when (page) {
-                0 -> WeatherForecastPage()
+                0 -> WeatherForecastPage(
+                    uiState = viewModel.weatherUiState,
+                    onRetry = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                            fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+                                if (location != null) viewModel.getLiveWeather(location.latitude, location.longitude)
+                            }
+                        }
+                    }
+                )
                 1 -> AlpenglowPage()
                 2 -> PiSensorPage()
             }
         }
 
-        // A 3 pötty (Page Indicator) alul
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.Center
         ) {
             repeat(3) { iteration ->
-                // Ha a pötty az aktuális oldalhoz tartozik, világít, ha nem, halvány
-                val color = if (pagerState.currentPage == iteration) {
-                    Color.White
-                } else {
-                    Color.White.copy(alpha = 0.3f)
-                }
-                Box(
-                    modifier = Modifier
-                        .padding(4.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                        .size(8.dp)
-                )
+                val color = if (pagerState.currentPage == iteration) Color.White else Color.White.copy(alpha = 0.3f)
+                Box(modifier = Modifier.padding(4.dp).clip(CircleShape).background(color).size(8.dp))
             }
         }
     }
 }
 
-// --- AZ 1. OLDAL: IDŐJÁRÁS ELŐREJELZÉS ---
 @Composable
-fun WeatherForecastPage() {
-    // A verticalScroll lehetővé teszi, hogy lefelé görgethető legyen a 7 napos lista
+fun WeatherForecastPage(uiState: WeatherUiState, onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Jelenlegi fő adatok
-        GlassCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("21°C", fontSize = 54.sp, fontWeight = FontWeight.Light, color = Color.White)
-                    Text("Tiszta égbolt", fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
+
+        when (uiState) {
+            is WeatherUiState.Loading -> {
+                GlassCard {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Color.White)
+                    }
                 }
-                Icon(
-                    Icons.Default.WbSunny,
-                    contentDescription = null,
-                    tint = Color(0xFFFFB74D),
-                    modifier = Modifier.size(64.dp)
-                )
+            }
+            is WeatherUiState.Success -> {
+                // 1. Jelenlegi időjárás kártya
+                GlassCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("${uiState.temperature}°C", fontSize = 54.sp, fontWeight = FontWeight.Light, color = Color.White)
+                            Text(uiState.condition, fontSize = 16.sp, color = Color.White.copy(alpha = 0.8f))
+                        }
+                        Icon(
+                            if (uiState.condition == "Tiszta égbolt") Icons.Default.WbSunny else Icons.Default.Cloud,
+                            contentDescription = null,
+                            tint = Color(0xFFFFB74D),
+                            modifier = Modifier.size(64.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(1.dp))
+
+                // 2. Óránkénti sáv - FIX MÉRETŰ, UNIFORM DOBOZOKKAL
+                GlassCard {
+                    Text("Óránkénti előrejelzés", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(uiState.hourlyForecasts) { forecast ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                // EZ A KULCS: Kőkeményen 65 dp széles minden doboz, nincs kivétel!
+                                modifier = Modifier
+                                    .width(65.dp)
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                // Felső szöveg
+                                Text(
+                                    text = forecast.temperature,
+                                    fontSize = if (forecast.isSpecial) 12.sp else 16.sp,
+                                    color = if (forecast.isSpecial) Color(0xFFFFB74D) else Color.White,
+                                    fontWeight = if (forecast.isSpecial) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1 // Nem engedjük, hogy két sorba törjön
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                // Középső Emoji
+                                Text(
+                                    text = forecast.emoji,
+                                    fontSize = 32.sp
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                // Alsó időpont
+                                Text(
+                                    text = forecast.time,
+                                    fontSize = 13.sp,
+                                    color = if (forecast.isSpecial) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.6f),
+                                    fontWeight = if (forecast.isSpecial) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            is WeatherUiState.Error -> {
+                GlassCard {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Text(uiState.message, color = Color.Red, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(onClick = onRetry) { Text("Újra") }
+                    }
+                }
             }
         }
 
-        // 7 Napos előrejelzés lista
+        Spacer(modifier = Modifier.height(1.dp))
+
+        // 3. DINAMIKUS 7 Napos előrejelzés kártya
         GlassCard {
             Text("7 Napos Előrejelzés", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Dummy adatok a látvány kedvéért
-            val days = listOf("Ma", "Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat")
-            val temps = listOf("21° / 12°", "23° / 14°", "19° / 11°", "20° / 10°", "22° / 13°", "25° / 16°", "26° / 17°")
-
-            days.forEachIndexed { index, day ->
+            // Itt olvassuk ki a valós, szerverről jövő napi adatokat
+            uiState.dailyForecasts.forEachIndexed { index, forecast ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(day, color = Color.White, modifier = Modifier.weight(1f))
-                    // Váltogatjuk az ikont a látvány kedvéért
-                    Icon(
-                        if (index % 3 == 0) Icons.Default.Cloud else Icons.Default.WbSunny,
-                        contentDescription = null,
-                        tint = if (index % 3 == 0) Color.White.copy(alpha = 0.7f) else Color(0xFFFFB74D),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    // Bal oldal: A nap neve (Ma, Holnap, Szerda...)
+                    Text(forecast.dayName, color = Color.White, modifier = Modifier.weight(1f))
+
+                    // Közép: Az Emoji
+                    Text(text = forecast.emoji, fontSize = 20.sp)
+
                     Spacer(modifier = Modifier.width(16.dp))
-                    Text(temps[index], color = Color.White, fontWeight = FontWeight.Medium)
+
+                    // Jobb oldal: Max° / Min°
+                    Text("${forecast.maxTemp}° / ${forecast.minTemp}°", color = Color.White, fontWeight = FontWeight.Medium)
                 }
-                // Vékony elválasztó vonal a napok között (az utolsónál nem kell)
-                if (index != days.size - 1) {
+
+                // Vonal a napok közé, kivéve a legutolsó alá
+                if (index != uiState.dailyForecasts.size - 1) {
                     Divider(color = Color.White.copy(alpha = 0.1f), thickness = 1.dp)
                 }
             }
