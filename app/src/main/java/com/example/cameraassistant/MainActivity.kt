@@ -46,6 +46,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.IconButton
+import java.time.LocalDate
+import com.google.android.gms.location.Priority
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,10 +89,20 @@ fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .shadow(12.dp, RoundedCornerShape(28.dp), clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
+            // 1. LÉPÉS: A forma kivágása
             .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.02f))), RoundedCornerShape(28.dp))
+            // 2. LÉPÉS: Mélység adása (Árnyék helyett egy finom sötétítő réteg alulra)
+            .background(Color.Black.copy(alpha = 0.2f))
+            // 3. LÉPÉS: Maga az üveg (nagyon halvány opálos fehér réteg rárakva)
+            .background(Color.White.copy(alpha = 0.08f))
+            // 4. LÉPÉS: A csillogó perem (vonal)
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.01f))
+                ),
+                shape = RoundedCornerShape(28.dp)
+            )
     ) {
         Column(modifier = Modifier.padding(24.dp), content = content)
     }
@@ -141,7 +156,9 @@ fun WeatherScreen(viewModel: WeatherViewModel = viewModel()) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
         val isGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true || permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (isGranted && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+
+            // JAVÍTÁS: lastLocation helyett azonnali friss helyzet lekérése (getCurrentLocation)
+            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).addOnSuccessListener { location ->
                 if (location != null) {
                     viewModel.getLiveWeather(location.latitude, location.longitude)
                     CoroutineScope(Dispatchers.IO).launch {
@@ -156,13 +173,13 @@ fun WeatherScreen(viewModel: WeatherViewModel = viewModel()) {
                         } catch (e: Exception) { withContext(Dispatchers.Main) { locationName = "Ismeretlen hely" } }
                     }
                 } else {
-                    viewModel.getLiveWeather(47.53, 21.62)
-                    locationName = "Debrecen (Alapértelmezett)"
+                    // Ha a telefon GPS-e fizikailag ki van kapcsolva a felső menüben
+                    locationName = "Kapcsold be a GPS-t!"
                 }
             }
         } else {
-            viewModel.getLiveWeather(47.53, 21.62)
-            locationName = "Debrecen (Alapértelmezett)"
+            // Ha a felhasználó megtagadta a GPS engedélyt
+            locationName = "Nincs GPS engedély"
         }
     }
 
@@ -182,7 +199,9 @@ fun WeatherScreen(viewModel: WeatherViewModel = viewModel()) {
             when (page) {
                 0 -> WeatherForecastPage(uiState = viewModel.weatherUiState, onRetry = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                        fusedLocationClient.lastLocation.addOnSuccessListener { loc -> if (loc != null) viewModel.getLiveWeather(loc.latitude, loc.longitude) }
+                        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).addOnSuccessListener { loc ->
+                            if (loc != null) viewModel.getLiveWeather(loc.latitude, loc.longitude)
+                        }
                     }
                 })
                 1 -> AlpenglowPage()
@@ -300,24 +319,210 @@ fun WeatherForecastPage(uiState: WeatherUiState, onRetry: () -> Unit) {
 // ---------------- AL-OLDALAK (EGYELŐRE STATIKUS VÁZLATOK) ----------------
 @Composable
 fun AlpenglowPage() {
-    Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        GlassCard {
-            Text("Alpenglow Előrejelzés", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column { Text("Minőség", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)); Text("Kiváló (85%)", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFF81C784)) }
-                Column(horizontalAlignment = Alignment.End) { Text("Naplemente", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)); Text("20:14", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White) }
+    // --- ÁLLAPOT: Melyik napot nézzük? (-1 = Tegnap, 0 = Ma, 1 = Holnap, 2-3 = +2/+3 nap)
+    var selectedDayOffset by remember { mutableStateOf(0) }
+
+    // Dátum kiszámítása és formázása
+    val currentDate = LocalDate.now().plusDays(selectedDayOffset.toLong())
+    val dateText = when (selectedDayOffset) {
+        -1 -> "Tegnap"
+        0 -> "Ma"
+        1 -> "Holnap"
+        else -> {
+            val months = listOf("január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december")
+            "${months[currentDate.monthValue - 1]} ${currentDate.dayOfMonth}."
+        }
+    }
+
+    // --- DUMMY ADATOK A NAPI IDŐVONALHOZ ---
+    val photoPhases = listOf(
+        Triple("Éjszaka", "00:00 - 04:30", Color(0xFF9E9E9E)),
+        Triple("Első fény", "04:30 - 05:00", Color(0xFFB39DDB)),
+        Triple("Reggeli kék óra", "05:00 - 05:30", Color(0xFF4FC3F7)),
+        Triple("Napkelte", "05:30", Color(0xFFFFB74D)),
+        Triple("Reggeli aranyóra", "05:30 - 06:30", Color(0xFFFFD54F)),
+        Triple("Nappal", "06:30 - 19:30", Color.White),
+        Triple("Esti aranyóra", "19:30 - 20:30", Color(0xFFFFD54F)),
+        Triple("Naplemente", "20:30", Color(0xFFFFB74D)),
+        Triple("Esti kék óra", "20:30 - 21:00", Color(0xFF4FC3F7)),
+        Triple("Utolsó fény", "21:00 - 21:30", Color(0xFFB39DDB)),
+        Triple("Éjszaka", "21:30 - 00:00", Color(0xFF9E9E9E))
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        // --- 1. DÁTUM VÁLASZTÓ (Szervező sáv) ---
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Bal gomb (Tegnap felé)
+            val isLeftEnabled = selectedDayOffset > -1
+            IconButton(
+                onClick = { if (isLeftEnabled) selectedDayOffset-- },
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(Color.White.copy(alpha = if (isLeftEnabled) 0.15f else 0.05f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowLeft,
+                    contentDescription = "Előző nap",
+                    tint = if (isLeftEnabled) Color.White else Color.White.copy(alpha = 0.3f)
+                )
+            }
+
+            // Középső szöveg
+            Text(dateText, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+
+            // Jobb gomb (Jövő felé, max +3 nap)
+            val isRightEnabled = selectedDayOffset < 3
+            IconButton(
+                onClick = { if (isRightEnabled) selectedDayOffset++ },
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(Color.White.copy(alpha = if (isRightEnabled) 0.15f else 0.05f), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowRight,
+                    contentDescription = "Következő nap",
+                    tint = if (isRightEnabled) Color.White else Color.White.copy(alpha = 0.3f)
+                )
             }
         }
-        GlassCard {
-            Text("Fotós Időablakok", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Aranyóra (Reggel)", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
-            Text("05:12 - 06:05", fontSize = 16.sp, color = Color(0xFFFFB74D))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Kékóra (Este)", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
-            Text("20:35 - 21:10", fontSize = 16.sp, color = Color(0xFF64B5F6))
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // --- 2. ELŐREJELZŐ KÁRTYA (Csak ha Ma vagy Jövőbeli nap van kiválasztva) ---
+        if (selectedDayOffset >= 0) {
+            // A kártyán belüli lapozó állapota (0 = Napkelte, 1 = Naplemente)
+            val predictionPagerState = rememberPagerState(pageCount = { 2 })
+
+            GlassCard {
+                Column(modifier = Modifier.fillMaxWidth()) {
+
+                    // Maga a lapozható tartalom
+                    HorizontalPager(state = predictionPagerState) { page ->
+                        val isSunrise = (page == 0)
+
+                        // Dummy adatok attól függően, hogy melyik oldalon állunk
+                        val targetPercentage = if (isSunrise) 85 else 42
+                        val eventName = if (isSunrise) "Napkelte" else "Naplemente"
+                        val eventTime = if (isSunrise) "05:30" else "20:30"
+                        val timeRemaining = if (isSunrise) "Még 5 óra 27 perc" else "Még 20 óra 27 perc"
+
+                        val (qualityText, qualityColor) = when (targetPercentage) {
+                            in 0..30 -> "Nem extra" to Color(0xFF9E9E9E)
+                            in 31..50 -> "Elmegy" to Color(0xFFFFF176)
+                            in 51..75 -> "Jó" to Color(0xFFFFB74D)
+                            else -> "Nagyon szép" to Color(0xFFFF8A65)
+                        }
+
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "KÖVETKEZŐ: ${eventName.uppercase()}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White.copy(alpha = 0.6f),
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(qualityText, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = qualityColor)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text("$targetPercentage%", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(bottom = 5.dp))
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = targetPercentage / 100f,
+                                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
+                                color = qualityColor,
+                                trackColor = Color.White.copy(alpha = 0.15f)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(eventTime, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text(timeRemaining, fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Pöttyök a kártya alján (Napkelte / Naplemente jelzők)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        repeat(2) { iteration ->
+                            val color = if (predictionPagerState.currentPage == iteration) Color.White else Color.White.copy(alpha = 0.3f)
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .size(6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
+
+        // --- 3. ALSÓ KÁRTYA: Napi fényviszonyok (Idővonal) ---
+        GlassCard {
+            Text("Napi Fényviszonyok", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(modifier = Modifier.height(16.dp))
+
+            photoPhases.forEachIndexed { index, phase ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = phase.second,
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.width(90.dp)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(phase.third)
+                    )
+
+                    Text(
+                        text = phase.first,
+                        color = if (phase.first == "Napkelte" || phase.first == "Naplemente") phase.third else Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = if (phase.first == "Napkelte" || phase.first == "Naplemente") FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+
+                if (index < photoPhases.size - 1) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f), thickness = 1.dp)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
