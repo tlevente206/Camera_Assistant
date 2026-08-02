@@ -51,6 +51,22 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.IconButton
 import java.time.LocalDate
 import com.google.android.gms.location.Priority
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Map
+import com.google.android.gms.tasks.CancellationTokenSource
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,32 +169,51 @@ fun WeatherScreen(viewModel: WeatherViewModel = viewModel()) {
     var locationName by remember { mutableStateOf("Helyzet keresése...") }
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
 
+    var showLocationMenu by remember { mutableStateOf(false) }
+    var showLocationPicker by remember { mutableStateOf(false) }
+    var pickerTab by remember { mutableStateOf(0) }
+    var searchText by remember { mutableStateOf("") }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
         val isGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true || permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (isGranted && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
 
-            // JAVÍTÁS: lastLocation helyett azonnali friss helyzet lekérése (getCurrentLocation)
-            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).addOnSuccessListener { location ->
-                if (location != null) {
-                    viewModel.getLiveWeather(location.latitude, location.longitude)
-                    CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            val geocoder = Geocoder(context, Locale.getDefault())
-                            val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
-                            if (!addresses.isNullOrEmpty()) {
-                                val address = addresses[0]
-                                val resolvedName = address.locality ?: address.subAdminArea ?: address.adminArea ?: "Ismeretlen régió"
-                                withContext(Dispatchers.Main) { locationName = resolvedName }
+            // Létrehozunk egy tokent, amit a getCurrentLocation kér
+            val cancellationTokenSource = CancellationTokenSource()
+
+            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancellationTokenSource.token)
+                .addOnSuccessListener { location ->
+                    if (location != null) {
+                        viewModel.getLiveWeather(location.latitude, location.longitude)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                val geocoder = Geocoder(context, Locale.getDefault())
+                                val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
+                                if (!addresses.isNullOrEmpty()) {
+                                    val address = addresses[0]
+                                    val resolvedName = address.locality ?: address.subAdminArea ?: address.adminArea ?: "Ismeretlen régió"
+                                    withContext(Dispatchers.Main) { locationName = resolvedName }
+                                } else {
+                                    // Ha a Google nem tudja lefordítani a helyet
+                                    withContext(Dispatchers.Main) {
+                                        locationName = "Hely: ${location.latitude.toString().take(5)}, ${location.longitude.toString().take(5)}"
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                // Ha nincs internet a fordításhoz, vagy hiba van
+                                withContext(Dispatchers.Main) {
+                                    locationName = "Hiba: ${location.latitude.toString().take(5)}, ${location.longitude.toString().take(5)}"
+                                }
                             }
-                        } catch (e: Exception) { withContext(Dispatchers.Main) { locationName = "Ismeretlen hely" } }
+                        }
+                    } else {
+                        locationName = "Nem található GPS jel!"
                     }
-                } else {
-                    // Ha a telefon GPS-e fizikailag ki van kapcsolva a felső menüben
-                    locationName = "Kapcsold be a GPS-t!"
                 }
-            }
+                .addOnFailureListener {
+                    locationName = "GPS hiba történt!"
+                }
         } else {
-            // Ha a felhasználó megtagadta a GPS engedélyt
             locationName = "Nincs GPS engedély"
         }
     }
@@ -187,14 +222,186 @@ fun WeatherScreen(viewModel: WeatherViewModel = viewModel()) {
         permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
+    // --- SÖTÉT ABLAK: LOKÁCIÓ VÁLASZTÓ (Keresés / Térkép) - Ez változatlan maradt ---
+    if (showLocationPicker) {
+        Dialog(
+            onDismissRequest = { showLocationPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF121212))) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { showLocationPicker = false }, modifier = Modifier.size(48.dp).background(Color.White.copy(alpha = 0.1f), CircleShape)) {
+                            Icon(Icons.Default.Close, contentDescription = "Bezár", tint = Color.White)
+                        }
+                        Row(modifier = Modifier.background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp)).padding(4.dp)) {
+                            Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (pickerTab == 0) Color.White.copy(alpha = 0.2f) else Color.Transparent).clickable { pickerTab = 0 }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text("Keresés", color = Color.White, fontWeight = if (pickerTab == 0) FontWeight.Bold else FontWeight.Normal)
+                            }
+                            Box(modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (pickerTab == 1) Color.White.copy(alpha = 0.2f) else Color.Transparent).clickable { pickerTab = 1 }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text("Térkép", color = Color.White, fontWeight = if (pickerTab == 1) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                        IconButton(onClick = { showLocationPicker = false; locationName = "Kiválasztott hely (Demo)" }, modifier = Modifier.size(48.dp).background(Color(0xFF81C784).copy(alpha = 0.2f), CircleShape)) {
+                            Icon(Icons.Default.Check, contentDescription = "Mentés", tint = Color(0xFF81C784))
+                        }
+                    }
+
+                    if (pickerTab == 0) {
+                        Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Bottom) {
+                            Text("Keresési eredmények helye...", color = Color.White.copy(alpha = 0.4f), modifier = Modifier.weight(1f).align(Alignment.CenterHorizontally))
+                            OutlinedTextField(
+                                value = searchText,
+                                onValueChange = { searchText = it },
+                                placeholder = { Text("Írj be egy várost...", color = Color.White.copy(alpha = 0.5f)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFFFFB74D),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.05f))) {
+                            Text("Itt lesz a Google Térkép", color = Color.White.copy(alpha = 0.4f), modifier = Modifier.align(Alignment.TopCenter).padding(16.dp))
+                            Icon(Icons.Default.Add, contentDescription = "Középpont", tint = Color(0xFFFFB74D), modifier = Modifier.align(Alignment.Center).size(36.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- ALAP KÉPERNYŐ (Mögöttes tartalom) ---
     Column(modifier = Modifier.fillMaxSize().padding(top = 24.dp)) {
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(locationName, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("Jelenlegi helyzeted", fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+
+        // --- PRÉMIUM LOKÁCIÓ BUBORÉK ÉS KÖZÉPRE IGAZÍTOTT EGYEDI MENÜ ---
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+
+            // Hatalmas, hangsúlyos gomb (Buborék)
+            Surface(
+                color = Color.White.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(32.dp), // Még jobban lekerekítve
+                modifier = Modifier.clickable { showLocationMenu = true }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    // Megnövelt belső térköz (padding) hogy nagyobb legyen a gomb
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp)
+                ) {
+                    // Nagyobb ikon
+                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    // Nagyobb betűméret
+                    Text(locationName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+
+            // --- SAJÁT KÉSZÍTÉSŰ POPUP MENÜ (A "gagyi kocka" helyett) ---
+            if (showLocationMenu) {
+                Popup(
+                    alignment = Alignment.TopCenter, // Középre igazodik a gombhoz képest!
+                    onDismissRequest = { showLocationMenu = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    // Ezzel toljuk le a gomb alá (Margó)
+                    Box(modifier = Modifier.padding(top = 75.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp), // Gyönyörűen lekerekített
+                            color = Color(0xFF2C2C2C), // Szilárd, átlátszatlan sötét háttér
+                            modifier = Modifier
+                                .width(260.dp)
+                                .shadow(16.dp, RoundedCornerShape(24.dp)) // Kis térbeli árnyék
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+
+                                // 1. Menüpont: Jelenlegi helyzet
+                                // 1. Menüpont: Jelenlegi helyzet
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            showLocationMenu = false // Menü bezárása
+                                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                                                locationName = "Helyzet keresése..." // Töltés jelzése
+
+                                                val cancellationTokenSource = CancellationTokenSource()
+                                                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancellationTokenSource.token)
+                                                    .addOnSuccessListener { location ->
+                                                        if (location != null) {
+                                                            // Élő időjárás lekérése
+                                                            viewModel.getLiveWeather(location.latitude, location.longitude)
+
+                                                            // Városnév fordítása
+                                                            CoroutineScope(Dispatchers.IO).launch {
+                                                                try {
+                                                                    val geocoder = Geocoder(context, Locale.getDefault())
+                                                                    val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
+                                                                    if (!addresses.isNullOrEmpty()) {
+                                                                        val address = addresses[0]
+                                                                        val resolvedName = address.locality ?: address.subAdminArea ?: address.adminArea ?: "Ismeretlen régió"
+                                                                        withContext(Dispatchers.Main) { locationName = resolvedName }
+                                                                    } else {
+                                                                        withContext(Dispatchers.Main) { locationName = "Hely: ${location.latitude.toString().take(5)}, ${location.longitude.toString().take(5)}" }
+                                                                    }
+                                                                } catch (e: Exception) {
+                                                                    withContext(Dispatchers.Main) { locationName = "GPS: ${location.latitude.toString().take(5)}, ${location.longitude.toString().take(5)}" }
+                                                                }
+                                                            }
+                                                        } else {
+                                                            locationName = "Nem található GPS jel!"
+                                                        }
+                                                    }
+                                                    .addOnFailureListener {
+                                                        locationName = "GPS hiba történt!"
+                                                    }
+                                            } else {
+                                                locationName = "Nincs GPS engedély"
+                                            }
+                                        }
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.MyLocation, contentDescription = null, tint = Color.White)
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Text("Jelenlegi helyzet", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                }
+
+                                // 2. Menüpont: Lokáció választás
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            showLocationMenu = false
+                                            showLocationPicker = true
+                                        }
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.Map, contentDescription = null, tint = Color(0xFFFFB74D))
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Text("Válassz lokációt", color = Color(0xFFFFB74D), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // --- IDŐJÁRÁS ÉS ALPENGLOW LAPOZÓ (Változatlan marad) ---
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
             when (page) {
                 0 -> WeatherForecastPage(uiState = viewModel.weatherUiState, onRetry = {
