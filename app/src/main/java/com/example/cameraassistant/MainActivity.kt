@@ -67,6 +67,14 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Map
 import com.google.android.gms.tasks.CancellationTokenSource
+import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.FilterCenterFocus
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -749,9 +757,165 @@ fun PiSensorPage() {
 
 @Composable
 fun CameraScreen() {
-    Column(modifier = Modifier.fillMaxSize().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Távvezérlés", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text("Raspberry Pi & Fényképező", fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+    // --- DUMMY ADATOK (Később a Bluetooth ViewModel-ből jönnek) ---
+    val isConnected = true
+    val cameraName = "Nikon D610"
+    val batteryLevel = 85
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 24.dp)
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        // --- 1. FEJLÉC: Kamera ikon Glow effekttel ---
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+        ) {
+            if (isConnected) {
+                // Glow effekt (Sugárzó zöld aura a kamera mögött)
+                Box(
+                    modifier = Modifier
+                        .size(110.dp)
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFF81C784).copy(alpha = 0.4f), Color.Transparent)
+                            ),
+                            shape = CircleShape
+                        )
+                )
+            }
+
+            // Maga a kamera ikon
+            Icon(
+                imageVector = Icons.Default.CameraAlt,
+                contentDescription = "Kamera",
+                tint = Color.White,
+                modifier = Modifier.size(54.dp)
+            )
+        }
+
+        // --- 2. STÁTUSZ: Név, Bluetooth, Akku ---
+        Text(
+            text = if (isConnected) cameraName else "Nincs kamera csatlakoztatva",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (isConnected) {
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Bluetooth státusz
+                Icon(Icons.Default.BluetoothConnected, contentDescription = null, tint = Color(0xFF4FC3F7), modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Aktív", color = Color(0xFF4FC3F7), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+
+                Spacer(modifier = Modifier.width(20.dp))
+
+                // Akkumulátor státusz
+                Icon(Icons.Default.BatteryFull, contentDescription = null, tint = Color(0xFF81C784), modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("$batteryLevel%", color = Color(0xFF81C784), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // --- 3. DASHBOARD MENÜ (Rács elrendezés) ---
+        // 1. Sor
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            MenuGlassCard(title = "Élőkép", icon = Icons.Default.Visibility, modifier = Modifier.weight(1f)) {
+                // TODO: Navigálás az Élőképhez
+            }
+            MenuGlassCard(title = "Expozíció", icon = Icons.Default.Tune, modifier = Modifier.weight(1f)) {
+                // TODO: Navigálás a Beállításokhoz
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 2. Sor
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            MenuGlassCard(title = "Kamera Infó", icon = Icons.Default.Info, modifier = Modifier.weight(1f)) {
+                // TODO: Navigálás az Infókhoz
+            }
+            MenuGlassCard(title = "Galéria", icon = Icons.Default.PhotoLibrary, modifier = Modifier.weight(1f)) {
+                // TODO: Navigálás a Letöltésekhez
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 3. Sor
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            MenuGlassCard(title = "Időzítő", icon = Icons.Default.Timer, modifier = Modifier.weight(1f)) {
+                // TODO: Navigálás a Timelapse-hez
+            }
+            MenuGlassCard(title = "Fókusz", icon = Icons.Default.FilterCenterFocus, modifier = Modifier.weight(1f)) {
+                // TODO: Navigálás a Fókuszvezérléshez
+            }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+// --- ÚJ SEGÉDKOMPONENS: Négyzetes üvegkártya a menügomboknak ---
+@Composable
+fun MenuGlassCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            // Aránytartás: a kártya magassága igazodjon a szélességéhez (majdnem négyzet)
+            .aspectRatio(1.1f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.2f))
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.01f))
+                ),
+                shape = RoundedCornerShape(24.dp)
+            )
+            .clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = Color(0xFFFFB74D), // Narancsos arany ikonok
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1 // Ne törjön több sorba
+            )
+        }
     }
 }
 
