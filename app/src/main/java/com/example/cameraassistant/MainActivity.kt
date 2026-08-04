@@ -75,6 +75,13 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.filled.ArrowBackIosNew
+import androidx.compose.material.icons.filled.Camera
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.TextButton
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -757,70 +764,47 @@ fun PiSensorPage() {
 
 @Composable
 fun CameraScreen() {
-    // --- DUMMY ADATOK (Később a Bluetooth ViewModel-ből jönnek) ---
+    var activePage by remember { mutableStateOf("dashboard") }
+
+    BackHandler(enabled = activePage != "dashboard") {
+        activePage = "dashboard"
+    }
+
+    Crossfade(targetState = activePage, label = "CameraPages") { page ->
+        when (page) {
+            "dashboard" -> CameraDashboard(onNavigate = { activePage = it })
+            "live_view" -> LiveViewPage(onBack = { activePage = "dashboard" })
+            "exposure" -> ExposurePage(onBack = { activePage = "dashboard" }) // ÚJ SOR
+        }
+    }
+}
+
+@Composable
+fun CameraDashboard(onNavigate: (String) -> Unit) {
     val isConnected = true
     val cameraName = "Nikon D610"
     val batteryLevel = 85
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 24.dp)
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().padding(top = 24.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-
-        // --- 1. FEJLÉC: Kamera ikon Glow effekttel ---
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
-        ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
             if (isConnected) {
-                // Glow effekt (Sugárzó zöld aura a kamera mögött)
-                Box(
-                    modifier = Modifier
-                        .size(110.dp)
-                        .background(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF81C784).copy(alpha = 0.4f), Color.Transparent)
-                            ),
-                            shape = CircleShape
-                        )
-                )
+                Box(modifier = Modifier.size(110.dp).background(brush = Brush.radialGradient(colors = listOf(Color(0xFF81C784).copy(alpha = 0.4f), Color.Transparent)), shape = CircleShape))
             }
-
-            // Maga a kamera ikon
-            Icon(
-                imageVector = Icons.Default.CameraAlt,
-                contentDescription = "Kamera",
-                tint = Color.White,
-                modifier = Modifier.size(54.dp)
-            )
+            Icon(Icons.Default.CameraAlt, contentDescription = "Kamera", tint = Color.White, modifier = Modifier.size(54.dp))
         }
 
-        // --- 2. STÁTUSZ: Név, Bluetooth, Akku ---
-        Text(
-            text = if (isConnected) cameraName else "Nincs kamera csatlakoztatva",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-
+        Text(if (isConnected) cameraName else "Nincs kamera", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(modifier = Modifier.height(12.dp))
 
         if (isConnected) {
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Bluetooth státusz
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.BluetoothConnected, contentDescription = null, tint = Color(0xFF4FC3F7), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Aktív", color = Color(0xFF4FC3F7), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-
                 Spacer(modifier = Modifier.width(20.dp))
-
-                // Akkumulátor státusz
                 Icon(Icons.Default.BatteryFull, contentDescription = null, tint = Color(0xFF81C784), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("$batteryLevel%", color = Color(0xFF81C784), fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -829,93 +813,436 @@ fun CameraScreen() {
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // --- 3. DASHBOARD MENÜ (Rács elrendezés) ---
-        // 1. Sor
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            MenuGlassCard(title = "Élőkép", icon = Icons.Default.Visibility, modifier = Modifier.weight(1f)) {
-                // TODO: Navigálás az Élőképhez
-            }
-            MenuGlassCard(title = "Expozíció", icon = Icons.Default.Tune, modifier = Modifier.weight(1f)) {
-                // TODO: Navigálás a Beállításokhoz
-            }
-        }
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            MenuGlassCard(title = "Élőkép", icon = Icons.Default.Visibility, modifier = Modifier.weight(1f)) { onNavigate("live_view") }
 
+            // JAVÍTÁS: Expozíció gomb bekötése
+            MenuGlassCard(title = "Expozíció", icon = Icons.Default.Tune, modifier = Modifier.weight(1f)) { onNavigate("exposure") }
+        }
         Spacer(modifier = Modifier.height(16.dp))
-
-        // 2. Sor
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            MenuGlassCard(title = "Kamera Infó", icon = Icons.Default.Info, modifier = Modifier.weight(1f)) {
-                // TODO: Navigálás az Infókhoz
-            }
-            MenuGlassCard(title = "Galéria", icon = Icons.Default.PhotoLibrary, modifier = Modifier.weight(1f)) {
-                // TODO: Navigálás a Letöltésekhez
-            }
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            MenuGlassCard(title = "Kamera Infó", icon = Icons.Default.Info, modifier = Modifier.weight(1f)) { /* TODO */ }
+            MenuGlassCard(title = "Galéria", icon = Icons.Default.PhotoLibrary, modifier = Modifier.weight(1f)) { /* TODO */ }
         }
-
         Spacer(modifier = Modifier.height(16.dp))
-
-        // 3. Sor
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            MenuGlassCard(title = "Időzítő", icon = Icons.Default.Timer, modifier = Modifier.weight(1f)) {
-                // TODO: Navigálás a Timelapse-hez
-            }
-            MenuGlassCard(title = "Fókusz", icon = Icons.Default.FilterCenterFocus, modifier = Modifier.weight(1f)) {
-                // TODO: Navigálás a Fókuszvezérléshez
-            }
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            MenuGlassCard(title = "Időzítő", icon = Icons.Default.Timer, modifier = Modifier.weight(1f)) { /* TODO */ }
+            MenuGlassCard(title = "Fókusz", icon = Icons.Default.FilterCenterFocus, modifier = Modifier.weight(1f)) { /* TODO */ }
         }
-
         Spacer(modifier = Modifier.height(32.dp))
     }
 }
 
-// --- ÚJ SEGÉDKOMPONENS: Négyzetes üvegkártya a menügomboknak ---
 @Composable
 fun MenuGlassCard(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier
-            // Aránytartás: a kártya magassága igazodjon a szélességéhez (majdnem négyzet)
             .aspectRatio(1.1f)
             .clip(RoundedCornerShape(24.dp))
             .background(Color.Black.copy(alpha = 0.2f))
             .background(Color.White.copy(alpha = 0.08f))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.01f))
-                ),
-                shape = RoundedCornerShape(24.dp)
-            )
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.01f))), RoundedCornerShape(24.dp))
             .clickable { onClick() }
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = Color(0xFFFFB74D), // Narancsos arany ikonok
-                modifier = Modifier.size(36.dp)
-            )
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(imageVector = icon, contentDescription = title, tint = Color(0xFFFFB74D), modifier = Modifier.size(36.dp))
             Spacer(modifier = Modifier.height(12.dp))
+            Text(text = title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+// --- ÚJ FELÜLET: ÉLŐKÉP NÉZET ---
+// --- ÉLŐKÉP NÉZET ---
+@Composable
+fun LiveViewPage(onBack: () -> Unit) {
+    // 1. Állapotok a jelenlegi beállításokhoz
+    var currentShutter by remember { mutableStateOf("1/250") }
+    var currentAperture by remember { mutableStateOf("f/2.8") }
+    var currentIso by remember { mutableStateOf("ISO 800") }
+
+    // 2. Állapot a felugró ablakhoz
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
+    // --- FELUGRÓ BEÁLLÍTÁS ABLAK ---
+    if (showSettingsDialog) {
+        // Ideiglenes állapotok a "Mégse/Vissza" funkció miatt (hogy amíg tekerget, ne írja át az élőkép alatti adatokat, csak ha ment)
+        var tempShutter by remember { mutableStateOf(currentShutter) }
+        var tempAperture by remember { mutableStateOf(currentAperture) }
+        var tempIso by remember { mutableStateOf(currentIso) }
+
+        Dialog(onDismissRequest = { showSettingsDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF2C2C2C), // Sötétszürke szilárd háttér
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        text = "Expozíció Beállítása",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // A három görgethető oszlop egymás mellett
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        ScrollablePicker(
+                            label = "Záridő",
+                            items = listOf("1/4000", "1/2000", "1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "1/15"),
+                            selectedValue = tempShutter
+                        ) { tempShutter = it }
+
+                        ScrollablePicker(
+                            label = "Rekesz",
+                            items = listOf("f/1.4", "f/1.8", "f/2.8", "f/4", "f/5.6", "f/8", "f/11", "f/16"),
+                            selectedValue = tempAperture
+                        ) { tempAperture = it }
+
+                        ScrollablePicker(
+                            label = "ISO",
+                            items = listOf("ISO 100", "ISO 200", "ISO 400", "ISO 800", "ISO 1600", "ISO 3200", "ISO 6400"),
+                            selectedValue = tempIso
+                        ) { tempIso = it }
+                    }
+
+                    Spacer(modifier = Modifier.height(32.dp))
+
+                    // Alsó gombok: Vissza és Mentés
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showSettingsDialog = false }) {
+                            Text("Vissza", color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
+                        }
+
+                        Button(
+                            onClick = {
+                                // Mentés gomb megnyomása: az ideiglenes értékek véglegesítése
+                                currentShutter = tempShutter
+                                currentAperture = tempAperture
+                                currentIso = tempIso
+                                showSettingsDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB74D))
+                        ) {
+                            Text("Mentés", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- AZ ÉLŐKÉP EREDETI FELÜLETE ---
+    Column(modifier = Modifier.fillMaxSize().padding(top = 16.dp)) {
+
+        // 1. FEJLÉC
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Vissza", tint = Color.White)
+            }
             Text(
-                text = title,
+                text = "Élőkép folyamatban",
                 color = Color.White,
-                fontSize = 15.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1 // Ne törjön több sorba
+                modifier = Modifier.padding(start = 8.dp)
             )
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 2. ÉLŐKÉP HELYE (D610: 3:2 képarány)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .aspectRatio(3f / 2f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black.copy(alpha = 0.5f))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Visibility, contentDescription = null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(48.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Várakozás a kamera jelére...", color = Color.White.copy(alpha = 0.5f))
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        // 3. GYORS INFORMÁCIÓK ÉS EXPO GOMB
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Aktuális beállítások (MOST MÁR KATTINTHATÓ ÉS DINAMIKUS!)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.4f))
+                    .clickable { showSettingsDialog = true } // Kattintásra nyílik az ablak
+                    .padding(horizontal = 32.dp, vertical = 12.dp), // Kicsit nagyobb, könnyebb megnyomni
+                horizontalArrangement = Arrangement.spacedBy(32.dp)
+            ) {
+                Text(currentShutter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(currentAperture, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(currentIso, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Hatalmas Exponáló Gomb
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { /* TODO: Exponálás küldése a Pi-nek */ },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(modifier = Modifier.size(70.dp).border(3.dp, Color.Black.copy(alpha = 0.8f), CircleShape))
+            }
+        }
+    }
+}
+
+// --- ÚJ KOMPONENS: A "Tekerős" Ébresztőórás Picker Helyettesítője ---
+@Composable
+fun ScrollablePicker(
+    label: String,
+    items: List<String>,
+    selectedValue: String,
+    onValueChange: (String) -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Oszlop címe (pl. ISO)
+        Text(text = label.uppercase(), color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Görgethető terület (Wheel)
+        LazyColumn(
+            modifier = Modifier
+                .height(140.dp) // Pont annyira magas, hogy szépen látszódjon a görgetés
+                .width(80.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            items(items) { item ->
+                val isSelected = item == selectedValue
+
+                Text(
+                    text = item,
+                    // Ha ki van választva, narancssárga és vastag. Ha nincs, akkor halvány szürke.
+                    color = if (isSelected) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.3f),
+                    fontSize = if (isSelected) 22.sp else 16.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(vertical = 10.dp)
+                        .clickable { onValueChange(item) } // Kattintással is azonnal kiválasztható
+                )
+            }
+        }
+    }
+}
+
+// --- ÚJ FELÜLET: EXPOZÍCIÓ (PRO BEÁLLÍTÁSOK) ---
+@Composable
+fun ExposurePage(onBack: () -> Unit) {
+    // 1. Állapotok az összes D610/gPhoto2 beállításhoz
+    var shutter by remember { mutableStateOf("1/250") }
+    var aperture by remember { mutableStateOf("f/2.8") }
+    var iso by remember { mutableStateOf("ISO 800") }
+    var ev by remember { mutableStateOf("0.0") }
+
+    var whiteBalance by remember { mutableStateOf("Auto") }
+    var format by remember { mutableStateOf("RAW") }
+
+    var focusMode by remember { mutableStateOf("AF-S") }
+    var metering by remember { mutableStateOf("Mátrix") }
+    var driveMode by remember { mutableStateOf("Egyképes (S)") }
+    var target by remember { mutableStateOf("SD Kártya") }
+
+    // 2. Melyik beállítást szerkesztjük éppen? (Ha null, nincs nyitva ablak)
+    var activeSettingToEdit by remember { mutableStateOf<String?>(null) }
+
+    // Ideiglenes érték a Picker-hez
+    var tempValue by remember { mutableStateOf("") }
+
+    // --- FELUGRÓ ABLAK A BEÁLLÍTÁSHOZ ---
+    if (activeSettingToEdit != null) {
+        val (title, options, currentValue) = when (activeSettingToEdit) {
+            "Záridő" -> Triple("Záridő", listOf("1/4000", "1/2000", "1/1000", "1/500", "1/250", "1/125", "1/60", "1/30", "1/15", "1\"", "30\"", "Bulb"), shutter)
+            "Rekesz" -> Triple("Rekesz", listOf("f/1.4", "f/1.8", "f/2.8", "f/4", "f/5.6", "f/8", "f/11", "f/16", "f/22"), aperture)
+            "ISO" -> Triple("ISO", listOf("100", "200", "400", "800", "1600", "3200", "6400", "Hi-1", "Hi-2"), iso)
+            "Expo. Komp." -> Triple("Expozíció Kompenzáció", listOf("-3.0", "-2.0", "-1.0", "0.0", "+1.0", "+2.0", "+3.0"), ev)
+            "Fehéregyensúly" -> Triple("Fehéregyensúly", listOf("Auto", "Napfény", "Felhős", "Árnyék", "Izzólámpa", "Fénycső", "Vaku", "Kelvin"), whiteBalance)
+            "Formátum" -> Triple("Képformátum", listOf("RAW", "JPEG Fine", "JPEG Normal", "RAW + JPEG"), format)
+            "Fókusz Mód" -> Triple("Fókusz Mód", listOf("AF-S (Single)", "AF-C (Continuous)", "AF-A (Auto)", "MF (Manuális)"), focusMode)
+            "Fénymérés" -> Triple("Fénymérés", listOf("Mátrix", "Középre súlyozott", "Szpot"), metering)
+            "Hajtásmód" -> Triple("Hajtásmód", listOf("Egyképes (S)", "Sorozat L", "Sorozat H", "Időzítő (10s)", "Csendes (Q)"), driveMode)
+            "Mentés helye" -> Triple("Mentés helye (Target)", listOf("SD Kártya", "SD + Pi RAM", "Csak Pi RAM"), target)
+            else -> Triple("", emptyList(), "")
+        }
+
+        // Amikor megnyílik az ablak, beállítjuk a temp értéket az aktuálisra
+        LaunchedEffect(activeSettingToEdit) { tempValue = currentValue }
+
+        Dialog(onDismissRequest = { activeSettingToEdit = null }) {
+            Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF2C2C2C), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // A meglévő tekerőnk újrahasznosítva!
+                    ScrollablePicker(label = title, items = options, selectedValue = tempValue) { tempValue = it }
+
+                    Spacer(modifier = Modifier.height(32.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { activeSettingToEdit = null }) {
+                            Text("Mégse", color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
+                        }
+                        Button(
+                            onClick = {
+                                // Mentés visszairányítása a megfelelő változóba
+                                when (activeSettingToEdit) {
+                                    "Záridő" -> shutter = tempValue
+                                    "Rekesz" -> aperture = tempValue
+                                    "ISO" -> iso = tempValue
+                                    "Expo. Komp." -> ev = tempValue
+                                    "Fehéregyensúly" -> whiteBalance = tempValue
+                                    "Formátum" -> format = tempValue
+                                    "Fókusz Mód" -> focusMode = tempValue
+                                    "Fénymérés" -> metering = tempValue
+                                    "Hajtásmód" -> driveMode = tempValue
+                                    "Mentés helye" -> target = tempValue
+                                }
+                                activeSettingToEdit = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB74D))
+                        ) {
+                            Text("Mentés", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- MAGA AZ OLDAL ELRENDEZÉSE ---
+    Column(modifier = Modifier.fillMaxSize().padding(top = 16.dp)) {
+
+        // 1. FEJLÉC
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Vissza", tint = Color.White) }
+            Text("Expozíció Beállítások", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 2. GÖRGETHETŐ BEÁLLÍTÁSI LISTA
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f) // Kitölti a helyet az expógombig
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+
+            // Szekció: Expozíciós Háromszög
+            Text("ALAPBEÁLLÍTÁSOK", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingTile(title = "Záridő", value = shutter, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Záridő" }
+                SettingTile(title = "Rekesz", value = aperture, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Rekesz" }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingTile(title = "ISO", value = iso, modifier = Modifier.weight(1f)) { activeSettingToEdit = "ISO" }
+                SettingTile(title = "Expo. Komp.", value = ev, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Expo. Komp." }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Szekció: Képminőség
+            Text("MINŐSÉG ÉS SZÍN", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingTile(title = "Fehéregyensúly", value = whiteBalance, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Fehéregyensúly" }
+                SettingTile(title = "Formátum", value = format, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Formátum" }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Szekció: Fókusz és Mérés
+            Text("FÓKUSZ ÉS MÉRÉS", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingTile(title = "Fókusz Mód", value = focusMode, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Fókusz Mód" }
+                SettingTile(title = "Fénymérés", value = metering, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Fénymérés" }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Szekció: Rendszer
+            Text("RENDSZER ÉS MENTÉS", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingTile(title = "Hajtásmód", value = driveMode, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Hajtásmód" }
+                SettingTile(title = "Mentés helye", value = target, modifier = Modifier.weight(1f)) { activeSettingToEdit = "Mentés helye" }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
+        // 3. ALSÓ SÁV: ÓRIÁS EXPÓ GOMB
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF121212)) // Sötét alsó sáv
+                .padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { /* TODO: Exponálás küldése a Pi-nek (Capture Target alapján) */ },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(modifier = Modifier.size(70.dp).border(3.dp, Color.Black.copy(alpha = 0.8f), CircleShape))
+            }
+        }
+    }
+}
+
+// Segédkomponens egy beállítás-kártyához
+@Composable
+fun SettingTile(title: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .clickable { onClick() }
+            .padding(16.dp)
+    ) {
+        Text(text = title, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(text = value, color = Color(0xFFFFB74D), fontSize = 16.sp, fontWeight = FontWeight.Bold) // Narancs értékek
     }
 }
 
