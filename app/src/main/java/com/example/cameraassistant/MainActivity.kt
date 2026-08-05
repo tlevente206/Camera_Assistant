@@ -82,6 +82,16 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Image
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -774,7 +784,9 @@ fun CameraScreen() {
         when (page) {
             "dashboard" -> CameraDashboard(onNavigate = { activePage = it })
             "live_view" -> LiveViewPage(onBack = { activePage = "dashboard" })
-            "exposure" -> ExposurePage(onBack = { activePage = "dashboard" }) // ÚJ SOR
+            "exposure" -> ExposurePage(onBack = { activePage = "dashboard" })
+            "info" -> CameraInfoPage(onBack = { activePage = "dashboard" })
+            "gallery" -> GalleryPage(onBack = { activePage = "dashboard" }) // ÚJ SOR
         }
     }
 }
@@ -789,6 +801,7 @@ fun CameraDashboard(onNavigate: (String) -> Unit) {
         modifier = Modifier.fillMaxSize().padding(top = 24.dp).verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // ... (A fenti rész marad változatlan a kamera ikonnal és az akkuval) ...
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
             if (isConnected) {
                 Box(modifier = Modifier.size(110.dp).background(brush = Brush.radialGradient(colors = listOf(Color(0xFF81C784).copy(alpha = 0.4f), Color.Transparent)), shape = CircleShape))
@@ -815,14 +828,14 @@ fun CameraDashboard(onNavigate: (String) -> Unit) {
 
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             MenuGlassCard(title = "Élőkép", icon = Icons.Default.Visibility, modifier = Modifier.weight(1f)) { onNavigate("live_view") }
-
-            // JAVÍTÁS: Expozíció gomb bekötése
             MenuGlassCard(title = "Expozíció", icon = Icons.Default.Tune, modifier = Modifier.weight(1f)) { onNavigate("exposure") }
         }
         Spacer(modifier = Modifier.height(16.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            MenuGlassCard(title = "Kamera Infó", icon = Icons.Default.Info, modifier = Modifier.weight(1f)) { /* TODO */ }
-            MenuGlassCard(title = "Galéria", icon = Icons.Default.PhotoLibrary, modifier = Modifier.weight(1f)) { /* TODO */ }
+            MenuGlassCard(title = "Kamera Infó", icon = Icons.Default.Info, modifier = Modifier.weight(1f)) { onNavigate("info") }
+
+            // JAVÍTÁS: Galéria gomb bekötése!
+            MenuGlassCard(title = "Galéria", icon = Icons.Default.PhotoLibrary, modifier = Modifier.weight(1f)) { onNavigate("gallery") }
         }
         Spacer(modifier = Modifier.height(16.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1243,6 +1256,296 @@ fun SettingTile(title: String, value: String, modifier: Modifier = Modifier, onC
         Text(text = title, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
         Spacer(modifier = Modifier.height(4.dp))
         Text(text = value, color = Color(0xFFFFB74D), fontSize = 16.sp, fontWeight = FontWeight.Bold) // Narancs értékek
+    }
+}
+
+// --- ÚJ FELÜLET: KAMERA INFÓ ---
+@Composable
+fun CameraInfoPage(onBack: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize().padding(top = 16.dp)) {
+
+        // 1. FEJLÉC
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Vissza", tint = Color.White) }
+            Text("Kamera Információk", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 2. GÖRGETHETŐ INFÓ KÁRTYÁK
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+
+            // Fő "Hero" szekció (Nagy kamera név)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF2C2C2C), Color(0xFF1A1A1A))))
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFFFFB74D), modifier = Modifier.size(48.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Nikon D610", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("PTP Csatlakozás (gPhoto2)", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // 1. Kártya: Állapot és Tárhely
+            InfoCard(title = "TÁRHELY ÉS ÁLLAPOT") {
+                InfoRow(icon = Icons.Default.BatteryFull, label = "Akkumulátor szint", value = "85%")
+                InfoRow(icon = Icons.Default.SdStorage, label = "Szabad hely (SD)", value = "14.2 GB")
+                InfoRow(icon = Icons.Default.PhotoLibrary, label = "Hátralévő képek (~)", value = "420 (RAW)")
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 2. Kártya: Hardver és Szoftver
+            InfoCard(title = "HARDVER") {
+                InfoRow(icon = Icons.Default.Memory, label = "Firmware verzió", value = "C: 1.04, L: 2.017")
+                InfoRow(icon = Icons.Default.Numbers, label = "Szériaszám", value = "6023412")
+                InfoRow(icon = Icons.Default.FilterCenterFocus, label = "Csatlakoztatott Objektív", value = "50mm f/1.8G")
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 3. Kártya: Raspberry Pi Kapcsolat
+            InfoCard(title = "HÁLÓZAT (RASPBERRY PI)") {
+                InfoRow(icon = Icons.Default.BluetoothConnected, label = "Bluetooth jel (RSSI)", value = "-42 dBm (Kiváló)")
+                InfoRow(icon = Icons.Default.Usb, label = "USB Port", value = "usb:001,005")
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
+}
+
+// --- SEGÉDKOMPONENSEK AZ INFÓ KÁRTYÁKHOZ ---
+
+@Composable
+fun InfoCard(title: String, content: @Composable () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = Color.White.copy(alpha = 0.5f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun InfoRow(icon: ImageVector, label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(text = label, color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+        }
+        Text(text = value, color = Color(0xFFFFB74D), fontSize = 15.sp, fontWeight = FontWeight.Bold) // A kiemelt értékek narancssárgák
+    }
+
+    // Halvány elválasztó vonal (ha szükséges lenne sorok közé, most a kártya dizájn letisztult enélkül is, de tehetünk be)
+    HorizontalDivider(color = Color.White.copy(alpha = 0.05f), modifier = Modifier.padding(horizontal = 16.dp))
+}
+
+// --- ADATSZERKEZET A GALÉRIÁHOZ ---
+data class PhotoItem(
+    val id: String,
+    val filename: String,
+    val format: String, // RAW vagy JPEG
+    val shutter: String,
+    val aperture: String,
+    val iso: String,
+    val isDownloaded: Boolean // Letöltöttük-e már a telefonra?
+)
+
+// --- ÚJ FELÜLET: GALÉRIA ---
+@Composable
+fun GalleryPage(onBack: () -> Unit) {
+    // Dummy adatbázis a képekkel
+    val dummyPhotos = remember {
+        listOf(
+            PhotoItem("1", "DSC_4021.NEF", "RAW", "1/250", "f/2.8", "ISO 800", true),
+            PhotoItem("2", "DSC_4022.NEF", "RAW", "1/500", "f/4.0", "ISO 400", false),
+            PhotoItem("3", "DSC_4023.JPG", "JPEG", "1/1000", "f/1.8", "ISO 100", true),
+            PhotoItem("4", "DSC_4024.NEF", "RAW", "1/60", "f/8.0", "ISO 1600", false),
+            PhotoItem("5", "DSC_4025.NEF", "RAW", "1/125", "f/5.6", "ISO 3200", false),
+            PhotoItem("6", "DSC_4026.JPG", "JPEG", "2\"", "f/11", "ISO 100", false)
+        )
+    }
+
+    // Melyik képet nyitottuk meg teljes méretben? (Ha null, akkor a rácsot látjuk)
+    var selectedPhoto by remember { mutableStateOf<PhotoItem?>(null) }
+
+    // Rendszerszintű visszalépés kezelése a Részletes nézetből
+    BackHandler(enabled = selectedPhoto != null) {
+        selectedPhoto = null
+    }
+
+    // Ha van kiválasztott kép, mutassuk a Részletes Nézetet
+    if (selectedPhoto != null) {
+        PhotoDetailPage(
+            photo = selectedPhoto!!,
+            onBack = { selectedPhoto = null }
+        )
+    } else {
+        // --- 1. GALÉRIA RÁCS NÉZET ---
+        Column(modifier = Modifier.fillMaxSize().padding(top = 16.dp)) {
+
+            // Fejléc
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Vissza", tint = Color.White) }
+                Text("Kamera Galéria", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).weight(1f))
+
+                // Opció: Szűrés vagy Kijelölés gomb (későbbre)
+                TextButton(onClick = { /* TODO: Többszörös kijelölés */ }) {
+                    Text("Kiválaszt", color = Color(0xFFFFB74D), fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Fénykép Rács (3 oszlop)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(dummyPhotos) { photo ->
+                    Box(
+                        modifier = Modifier
+                            .aspectRatio(1f) // Négyzet alakú bélyegkép
+                            .padding(2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF2C2C2C), Color(0xFF1A1A1A))))
+                            .clickable { selectedPhoto = photo },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Kép helyőrző ikon
+                        Icon(Icons.Default.Image, contentDescription = null, tint = Color.White.copy(alpha = 0.2f), modifier = Modifier.size(32.dp))
+
+                        // Felső sor: RAW/JPEG jelző
+                        Box(
+                            modifier = Modifier.align(Alignment.TopStart).padding(4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(photo.format, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        // Alsó sor: Letöltés állapot
+                        if (photo.isDownloaded) {
+                            Icon(
+                                Icons.Default.DownloadDone,
+                                contentDescription = "Letöltve",
+                                tint = Color(0xFF81C784), // Zöld pipa
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- ÚJ FELÜLET: KÉP RÉSZLETEZŐ NÉZET (TELJES KÉPERNYŐ) ---
+@Composable
+fun PhotoDetailPage(photo: PhotoItem, onBack: () -> Unit) {
+    Column(modifier = Modifier.fillMaxSize().padding(top = 16.dp).background(Color(0xFF121212))) {
+
+        // 1. Fejléc
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Vissza", tint = Color.White) }
+            Text(photo.filename, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 2. Kép (Nagy nézet)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f) // Kitölti a középső űrt
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Image, contentDescription = null, tint = Color.White.copy(alpha = 0.1f), modifier = Modifier.size(120.dp))
+            Text("Nagy felbontású kép helye", color = Color.White.copy(alpha = 0.3f), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
+        }
+
+        // 3. Alsó EXIF sáv és Vezérlők
+        Column(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(16.dp)
+        ) {
+            // EXIF Adatok sorban
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                ExifItem("ZÁRIDŐ", photo.shutter)
+                ExifItem("REKESZ", photo.aperture)
+                ExifItem("ISO", photo.iso)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Műveletek (Gomb)
+            Button(
+                onClick = { /* TODO: Fájl letöltése a Pi-ről a telefonra */ },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (photo.isDownloaded) Color(0xFF388E3C) else Color(0xFFFFB74D) // Zöld ha kész, Narancs ha még nincs
+                )
+            ) {
+                Icon(
+                    imageVector = if (photo.isDownloaded) Icons.Default.DownloadDone else Icons.Default.CloudDownload,
+                    contentDescription = null,
+                    tint = if (photo.isDownloaded) Color.White else Color.Black
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (photo.isDownloaded) "Letöltve a telefonra" else "Kép letöltése (Teljes méret)",
+                    color = if (photo.isDownloaded) Color.White else Color.Black,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            }
+        }
+    }
+}
+
+// Segédkomponens az EXIF adatok kiírásához
+@Composable
+fun ExifItem(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(text = value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
