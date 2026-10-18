@@ -10,7 +10,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-// Ezeket az ikon típusokat fogja a dizájn hivatalos Android ikonokra cserélni
 enum class WeatherIconType { SUN, MOON, CLOUD, RAIN, SNOW, STORM, FOG, SUNRISE, SUNSET }
 
 data class HourlyForecast(

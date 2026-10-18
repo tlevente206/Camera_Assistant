@@ -22,7 +22,6 @@ data class HourlyData(
     val weathercode: List<Int>
 )
 
-// BŐVÍTETTÜK: Bekérjük a maximum, minimum fokokat és az időjárás kódot is
 data class DailyData(
     val time: List<String>,
     val sunrise: List<String>,
@@ -39,7 +38,6 @@ interface OpenMeteoApi {
         @Query("longitude") lon: Double,
         @Query("current_weather") currentWeather: Boolean = true,
         @Query("hourly") hourly: String = "temperature_2m,weathercode",
-        // FRISSÍTETTÜK A NAPI LEKÉRÉST:
         @Query("daily") daily: String = "sunrise,sunset,temperature_2m_max,temperature_2m_min,weathercode",
         @Query("timezone") timezone: String = "auto"
     ): WeatherResponse

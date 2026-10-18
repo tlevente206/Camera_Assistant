@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ez a mi egyedi betöltőképernyőnk stílusa -->
+    <style name="Theme.CameraAssistant.Splash" parent="Theme.SplashScreen">
+        <!-- 1. A betöltőképernyő háttérszíne (A sötét asztrofotós szürkéd) -->
+        <item name="windowSplashScreenBackground">#121212</item>
+
+        <!-- 2. A középső, nagy logód -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_padded</item>
+
+        <!-- 3. Amikor betöltött az app, erre az alapértelmezett, láthatatlan témára vált -->
+        <item name="postSplashScreenTheme">@style/Theme.CameraAssistant</item>
+    </style>
+</resources>
